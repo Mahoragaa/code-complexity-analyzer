@@ -1,0 +1,168 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: |
+  Code Complexity Analyzer v2
+  Multi-language AI code analysis (Java/Python/JavaScript/C++) with
+  persistent history via DynamoDB, served via HTTP API Gateway + Lambda.
+  All services operate within the AWS free tier for personal use.
+
+# ── Parameters ────────────────────────────────────────────────────────────────
+Parameters:
+  GroqApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "Groq API key — get one free at https://console.groq.com"
+
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "(Optional) Google Gemini API key — get one at https://aistudio.google.com/apikey"
+
+  OpenAiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "(Optional) OpenAI API key — https://platform.openai.com/api-keys"
+
+  ActiveProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq, gemini, openai]
+    Description: "AI provider to use (groq is the default free option)"
+
+# ── Globals ───────────────────────────────────────────────────────────────────
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 60
+    MemorySize: 256
+    Environment:
+      Variables:
+        GROQ_API_KEY:    !Ref GroqApiKey
+        GEMINI_API_KEY:  !Ref GeminiApiKey
+        OPENAI_API_KEY:  !Ref OpenAiApiKey
+        HISTORY_TABLE:   !Ref HistoryTable
+        ACTIVE_PROVIDER: !Ref ActiveProvider
+
+# ── Resources ─────────────────────────────────────────────────────────────────
+Resources:
+
+  # HTTP API Gateway (cheaper than REST API; 1M requests/month free for 12 months)
+  AnalyzerApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Description: Code Complexity Analyzer API
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - X-Api-Key
+
+  # Lambda Function
+  AnalyzerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: CodeComplexityAnalyzer
+      Handler: lambda_function.lambda_handler
+      CodeUri: lambda/
+      Description: >
+        Analyzes code complexity using AI across Java, Python, JavaScript, and C++.
+        Stores analysis history in DynamoDB.
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HistoryTable
+      Events:
+        Analyze:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AnalyzerApi
+            Path: /analyze
+            Method: POST
+        GetHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AnalyzerApi
+            Path: /history
+            Method: GET
+        GetHistoryItem:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AnalyzerApi
+            Path: /history/{id}
+            Method: GET
+
+  # DynamoDB Table (always-free tier: 25 WCU + 25 RCU + 25 GB)
+  HistoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: ComplexityAnalyzerHistory
+      BillingMode: PAY_PER_REQUEST        # On-demand billing; free within limits
+      AttributeDefinitions:
+        - AttributeName: analysis_id
+          AttributeType: S
+        - AttributeName: entity_type      # Always "ANALYSIS" — GSI partition key
+          AttributeType: S
+        - AttributeName: created_at       # ISO 8601 — GSI sort key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: analysis_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: EntityTypeCreatedAtIndex
+          KeySchema:
+            - AttributeName: entity_type
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL           # Include all attributes for summary queries
+
+  # S3 Bucket for the static frontend (5 GB free for 12 months)
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "complexity-analyzer-frontend-${AWS::AccountId}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: "s3:GetObject"
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
+# ── Outputs ───────────────────────────────────────────────────────────────────
+Outputs:
+  ApiUrl:
+    Description: "HTTP API Gateway endpoint — configure this in frontend/index.html for production"
+    Value: !Sub "https://${AnalyzerApi}.execute-api.${AWS::Region}.amazonaws.com"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiUrl"
+
+  FrontendUrl:
+    Description: "S3 static website URL"
+    Value: !GetAtt FrontendBucket.WebsiteURL
+    Export:
+      Name: !Sub "${AWS::StackName}-FrontendUrl"
+
+  HistoryTableName:
+    Description: "DynamoDB history table"
+    Value: !Ref HistoryTable

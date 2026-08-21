@@ -1,0 +1,13 @@
+# ── AI providers ──────────────────────────────────────────────────────────────
+groq>=0.30.0                 # Primary provider (Llama 3.3 70B, free tier)
+google-genai>=1.0.0          # Optional: Gemini provider (set GEMINI_API_KEY)
+openai>=1.0.0                # Optional: OpenAI provider  (set OPENAI_API_KEY)
+
+# ── AWS (only needed for cloud deployment) ────────────────────────────────────
+boto3>=1.34.0                # DynamoDB history storage on AWS
+
+# ── Local development server ──────────────────────────────────────────────────
+flask>=3.0.0
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+pytest>=8.0.0

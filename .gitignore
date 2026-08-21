@@ -1,0 +1,25 @@
+# ── Secrets — NEVER commit these ─────────────────────────────────────────────
+.env
+*.env.local
+samconfig.toml
+
+# ── Local database ────────────────────────────────────────────────────────────
+history.db
+
+# ── Build artefacts ───────────────────────────────────────────────────────────
+lambda_deployment.zip
+.aws-sam/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.eggs/
+*.egg-info/
+dist/
+build/
+
+# ── Editor / OS ───────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db

@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Complexity Analyzer</title>
+  <meta name="description" content="AI-powered code complexity analyzer for Java, Python, JavaScript, and C++. Paste any function to instantly get Big-O analysis, bottleneck detection, and an AI-optimized refactor." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- CodeMirror 5 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/display/placeholder.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════
+       DESIGN TOKENS
+    ═══════════════════════════════════════════════ */
+    :root {
+      --bg-base:        #0d0f14;
+      --bg-surface:     #13151c;
+      --bg-elevated:    #1a1d27;
+      --bg-card:        #1e2130;
+      --bg-input:       #161822;
+
+      --border-subtle:  rgba(255,255,255,0.06);
+      --border-accent:  rgba(99,102,241,0.35);
+      --border-hover:   rgba(99,102,241,0.6);
+
+      --indigo:         #6366f1;
+      --indigo-dim:     #4f52c7;
+      --indigo-glow:    rgba(99,102,241,0.15);
+      --violet:         #8b5cf6;
+      --teal:           #14b8a6;
+      --emerald:        #10b981;
+      --amber:          #f59e0b;
+      --rose:           #f43f5e;
+
+      /* Language accent colours */
+      --java-color:       #f97316;
+      --python-color:     #3b82f6;
+      --js-color:         #eab308;
+      --cpp-color:        #8b5cf6;
+
+      --text-primary:   #e8eaf0;
+      --text-secondary: #8b91a8;
+      --text-muted:     #555a72;
+      --text-code:      #a8b3cf;
+
+      --radius-sm:      6px;
+      --radius-md:      10px;
+      --radius-lg:      16px;
+      --radius-xl:      22px;
+
+      --shadow-card:    0 4px 24px rgba(0,0,0,0.4);
+      --shadow-glow:    0 0 40px rgba(99,102,241,0.12);
+
+      --transition:     0.22s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* ═══════════════════════════════════════════════
+       RESET & BASE
+    ═══════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ═══════════════════════════════════════════════
+       AMBIENT GLOWS
+    ═══════════════════════════════════════════════ */
+    .ambient { position: fixed; border-radius: 50%; filter: blur(120px); pointer-events: none; z-index: 0; }
+    .ambient-1 { width: 600px; height: 600px; background: radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%); top: -200px; left: -150px; }
+    .ambient-2 { width: 500px; height: 500px; background: radial-gradient(circle, rgba(139,92,246,0.05) 0%, transparent 70%); bottom: -100px; right: -100px; }
+
+    /* ═══════════════════════════════════════════════
+       LAYOUT
+    ═══════════════════════════════════════════════ */
+    .app-wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 48px 24px 100px;
+    }
+
+    /* ═══════════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════════ */
+    .header { text-align: center; margin-bottom: 44px; }
+    .header-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--indigo-glow); border: 1px solid var(--border-accent);
+      border-radius: 999px; padding: 5px 14px;
+      font-size: 11.5px; font-weight: 500; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--indigo); margin-bottom: 18px;
+    }
+    .header-badge .dot { width: 6px; height: 6px; background: var(--indigo); border-radius: 50%; animation: pulse-dot 2.5s ease-in-out infinite; }
+    @keyframes pulse-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+    .header h1 {
+      font-size: clamp(26px, 5vw, 40px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 12px;
+      background: linear-gradient(135deg, #e8eaf0 30%, #8b91a8 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .header h1 span { background: linear-gradient(135deg, var(--indigo) 0%, var(--violet) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .header p { font-size: 14.5px; color: var(--text-secondary); max-width: 540px; margin: 0 auto; }
+
+    /* ═══════════════════════════════════════════════
+       LANGUAGE SELECTOR
+    ═══════════════════════════════════════════════ */
+    .language-row {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .language-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase; margin-right: 4px; }
+    .lang-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 16px; background: var(--bg-surface);
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+      font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500;
+      color: var(--text-muted); cursor: pointer;
+      transition: background var(--transition), color var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+    .lang-btn:hover { color: var(--text-secondary); background: var(--bg-elevated); }
+    .lang-btn.active { color: var(--text-primary); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--border-accent) inset; }
+    .lang-btn[data-lang="java"].active     { border-color: var(--java-color);   color: var(--java-color);   background: rgba(249,115,22,0.08); }
+    .lang-btn[data-lang="python"].active   { border-color: var(--python-color); color: var(--python-color); background: rgba(59,130,246,0.08); }
+    .lang-btn[data-lang="javascript"].active { border-color: var(--js-color);   color: var(--js-color);     background: rgba(234,179,8,0.08); }
+    .lang-btn[data-lang="cpp"].active      { border-color: var(--cpp-color);    color: var(--cpp-color);    background: rgba(139,92,246,0.08); }
+    .lang-icon { font-size: 15px; }
+
+    /* Language badge (for history items) */
+    .lang-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .lang-badge.java     { background: rgba(249,115,22,0.12); color: var(--java-color);   border: 1px solid rgba(249,115,22,0.25); }
+    .lang-badge.python   { background: rgba(59,130,246,0.12);  color: var(--python-color); border: 1px solid rgba(59,130,246,0.25); }
+    .lang-badge.javascript { background: rgba(234,179,8,0.12); color: var(--js-color);     border: 1px solid rgba(234,179,8,0.25); }
+    .lang-badge.cpp      { background: rgba(139,92,246,0.12); color: var(--cpp-color);    border: 1px solid rgba(139,92,246,0.25); }
+
+    /* ═══════════════════════════════════════════════
+       INPUT PANEL
+    ═══════════════════════════════════════════════ */
+    .input-panel {
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl); overflow: hidden;
+      box-shadow: var(--shadow-card);
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+    .input-panel:focus-within { border-color: var(--border-accent); box-shadow: var(--shadow-card), var(--shadow-glow); }
+
+    .panel-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 18px; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle);
+    }
+    .panel-dots { display: flex; gap: 6px; }
+    .panel-dots span { width: 11px; height: 11px; border-radius: 50%; }
+    .panel-dots span:nth-child(1) { background: #ff5f56; }
+    .panel-dots span:nth-child(2) { background: #ffbd2e; }
+    .panel-dots span:nth-child(3) { background: #27c93f; }
+    .panel-label { font-size: 12px; font-weight: 500; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+    .char-counter { font-size: 11.5px; font-family: 'JetBrains Mono', monospace; color: var(--text-muted); transition: color var(--transition); }
+    .char-counter.warn  { color: var(--amber); }
+    .char-counter.error { color: var(--rose); }
+
+    /* CodeMirror overrides to match our design */
+    .CodeMirror {
+      background: var(--bg-input) !important;
+      color: var(--text-code) !important;
+      font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
+      font-size: 13.5px !important;
+      line-height: 1.75 !important;
+      height: auto !important;
+      min-height: 230px !important;
+      border: none !important;
+    }
+    .CodeMirror-scroll { min-height: 230px !important; }
+    .CodeMirror-cursor { border-left: 2px solid var(--indigo) !important; }
+    .CodeMirror-selected { background: rgba(99,102,241,0.18) !important; }
+    .CodeMirror-focused .CodeMirror-selected { background: rgba(99,102,241,0.22) !important; }
+    .CodeMirror-gutters { background: var(--bg-elevated) !important; border-right: 1px solid var(--border-subtle) !important; padding-right: 2px !important; }
+    .CodeMirror-linenumber { color: var(--text-muted) !important; font-size: 11px !important; }
+    .CodeMirror-activeline .CodeMirror-linebackground { background: rgba(255,255,255,0.025) !important; }
+    .CodeMirror-activeline-gutter .CodeMirror-linenumber { color: var(--text-secondary) !important; }
+    /* Syntax colours (material-ish dark) */
+    .cm-keyword   { color: #c792ea !important; }
+    .cm-atom      { color: #f78c6c !important; }
+    .cm-number    { color: #f78c6c !important; }
+    .cm-def       { color: #82aaff !important; }
+    .cm-type      { color: #c3e88d !important; }
+    .cm-comment   { color: #546e7a !important; font-style: italic !important; }
+    .cm-string    { color: #c3e88d !important; }
+    .cm-string-2  { color: #c3e88d !important; }
+    .cm-operator  { color: #89ddff !important; }
+    .cm-bracket   { color: var(--text-secondary) !important; }
+    .cm-builtin   { color: #80cbc4 !important; }
+    .cm-variable  { color: var(--text-code) !important; }
+    .cm-variable-2 { color: #eeffff !important; }
+    .CodeMirror-placeholder { color: var(--text-muted) !important; font-style: italic !important; }
+    .CodeMirror-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .CodeMirror-scroll::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 3px; }
+
+    .panel-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 20px; background: var(--bg-elevated); border-top: 1px solid var(--border-subtle);
+      gap: 12px; flex-wrap: wrap;
+    }
+    .footer-hint { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+    .footer-hint kbd {
+      display: inline-flex; align-items: center; background: var(--bg-card);
+      border: 1px solid var(--border-subtle); border-radius: 4px;
+      padding: 1px 6px; font-family: 'JetBrains Mono', monospace;
+      font-size: 10px; color: var(--text-secondary);
+    }
+
+    .btn-analyze {
+      display: inline-flex; align-items: center; gap: 9px;
+      background: linear-gradient(135deg, var(--indigo) 0%, var(--indigo-dim) 100%);
+      color: #fff; font-family: 'Inter', sans-serif; font-size: 13.5px; font-weight: 600;
+      padding: 10px 24px; border: none; border-radius: var(--radius-md); cursor: pointer;
+      letter-spacing: 0.01em; box-shadow: 0 2px 16px rgba(99,102,241,0.3);
+      transition: transform var(--transition), box-shadow var(--transition);
+      position: relative; overflow: hidden;
+    }
+    .btn-analyze::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 100%); opacity: 0; transition: opacity var(--transition); }
+    .btn-analyze:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(99,102,241,0.45); }
+    .btn-analyze:hover:not(:disabled)::before { opacity: 1; }
+    .btn-analyze:active:not(:disabled) { transform: translateY(0); }
+    .btn-analyze:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+    .btn-icon { font-size: 15px; transition: transform 0.4s ease; }
+    .btn-analyze:hover:not(:disabled) .btn-icon { transform: rotate(20deg); }
+    .spinner { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,0.25); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+    .btn-analyze.loading .spinner { display: block; }
+    .btn-analyze.loading .btn-icon { display: none; }
+    .btn-analyze.loading .btn-text { opacity: 0.75; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ═══════════════════════════════════════════════
+       ERROR BANNER
+    ═══════════════════════════════════════════════ */
+    .error-banner { display: none; align-items: flex-start; gap: 12px; background: rgba(244,63,94,0.08); border: 1px solid rgba(244,63,94,0.25); border-radius: var(--radius-md); padding: 14px 18px; margin-top: 20px; animation: slide-in 0.3s ease; }
+    .error-banner.visible { display: flex; }
+    .error-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+    .error-text { font-size: 13.5px; color: #fb7185; line-height: 1.5; }
+    .error-title { font-weight: 600; margin-bottom: 2px; }
+
+    /* ═══════════════════════════════════════════════
+       SKELETON LOADER
+    ═══════════════════════════════════════════════ */
+    .skeleton-section { display: none; margin-top: 40px; }
+    .skeleton-section.visible { display: block; }
+    .skeleton { background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-elevated) 50%, var(--bg-surface) 75%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: var(--radius-md); }
+    @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: -100% 50%; } }
+    .skeleton-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .skeleton-card { height: 90px; }
+    .skeleton-bar-sm { height: 14px; margin-bottom: 10px; border-radius: 999px; }
+    .skeleton-bar-lg { height: 120px; margin-bottom: 14px; }
+
+    /* ═══════════════════════════════════════════════
+       TAB NAVIGATION
+    ═══════════════════════════════════════════════ */
+    .tab-nav { display: none; align-items: center; gap: 4px; margin-top: 40px; margin-bottom: 0; padding: 4px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); width: fit-content; }
+    .tab-nav.visible { display: flex; }
+    .tab-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; background: transparent; border: none; border-radius: var(--radius-md); font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: background var(--transition), color var(--transition); white-space: nowrap; }
+    .tab-btn:hover { color: var(--text-secondary); background: var(--bg-elevated); }
+    .tab-btn.active { background: var(--bg-elevated); color: var(--text-primary); box-shadow: 0 1px 6px rgba(0,0,0,0.25); }
+    .tab-btn .tab-icon { font-size: 14px; }
+    .tab-content { display: none; margin-top: 24px; }
+    .tab-content.active { display: block; }
+
+    /* ═══════════════════════════════════════════════
+       RESULTS SHARED STYLES
+    ═══════════════════════════════════════════════ */
+    .results-section { margin-top: 40px; display: none; }
+    .results-section.visible { display: block; }
+    .results-header { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+    .results-header-line { flex: 1; height: 1px; background: var(--border-subtle); }
+    .results-header-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+
+    /* Complexity cards */
+    .complexity-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 600px) { .complexity-row { grid-template-columns: 1fr; } }
+    .complexity-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px 22px; position: relative; overflow: hidden; transition: border-color var(--transition), transform var(--transition); }
+    .complexity-card:hover { border-color: var(--border-accent); transform: translateY(-2px); }
+    .complexity-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+    .complexity-card.original::before  { background: linear-gradient(90deg, var(--amber), var(--rose)); }
+    .complexity-card.optimized::before { background: linear-gradient(90deg, var(--teal), var(--emerald)); }
+    .cc-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 14px; }
+    .complexity-card.original  .cc-label { color: var(--amber); }
+    .complexity-card.optimized .cc-label { color: var(--teal); }
+    .cc-metrics { display: flex; gap: 24px; flex-wrap: wrap; }
+    .cc-metric { display: flex; flex-direction: column; gap: 4px; }
+    .cc-metric-name { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+    .cc-metric-value { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500; line-height: 1.2; }
+    .complexity-card.original  .cc-metric-value { color: #fbbf24; }
+    .complexity-card.optimized .cc-metric-value { color: var(--teal); }
+    @keyframes count-up { from { opacity: 0; transform: translateY(6px) scale(0.92); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .cc-metric-value { animation: count-up 0.5s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+    /* Info cards */
+    .info-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 22px 24px; margin-bottom: 14px; transition: border-color var(--transition), transform var(--transition); }
+    .info-card:hover { border-color: var(--border-accent); transform: translateY(-1px); }
+    .card-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .card-icon { width: 30px; height: 30px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .icon-warning  { background: rgba(245,158,11,0.12); }
+    .icon-optimized { background: rgba(20,184,166,0.12); }
+    .card-title    { font-size: 13px; font-weight: 600; color: var(--text-primary); letter-spacing: 0.01em; }
+    .card-subtitle { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+    .card-body     { font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+    .card-divider  { height: 1px; background: var(--border-subtle); margin: 20px 0; }
+    .card-sub-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .card-sub-icon { width: 22px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(99,102,241,0.12); flex-shrink: 0; }
+    .card-sub-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); letter-spacing: 0.02em; }
+
+    /* Code block */
+    .code-block-wrapper { position: relative; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
+    .code-block-topbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); }
+    .code-block-lang { font-size: 11px; font-family: 'JetBrains Mono', monospace; color: var(--text-muted); letter-spacing: 0.04em; }
+    .btn-copy { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 1px solid var(--border-subtle); border-radius: 5px; padding: 3px 10px; font-size: 11px; color: var(--text-muted); cursor: pointer; font-family: 'Inter', sans-serif; transition: background var(--transition), color var(--transition), border-color var(--transition); }
+    .btn-copy:hover { background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-accent); }
+    .btn-copy.copied { color: var(--emerald); border-color: rgba(16,185,129,0.3); }
+    .code-block-pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.75; color: var(--text-code); tab-size: 4; white-space: pre; }
+    .code-block-pre::-webkit-scrollbar { height: 5px; }
+    .code-block-pre::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 3px; }
+
+    /* ═══════════════════════════════════════════════
+       COMPARE TAB
+    ═══════════════════════════════════════════════ */
+    .compare-stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+    .stat-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+    .stat-pill.removed   { background: rgba(244,63,94,0.08);  border: 1px solid rgba(244,63,94,0.2);  color: #fb7185; }
+    .stat-pill.added     { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.2); color: var(--emerald); }
+    .stat-pill.unchanged { background: rgba(139,146,168,0.07); border: 1px solid rgba(139,146,168,0.15); color: var(--text-muted); }
+    .diff-container { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.7; }
+    @media (max-width: 680px) { .diff-container { grid-template-columns: 1fr; } }
+    .diff-panel { overflow-x: auto; min-width: 0; }
+    .diff-panel:first-child { border-right: 1px solid var(--border-subtle); }
+    .diff-panel-header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; position: sticky; top: 0; z-index: 2; }
+    .diff-panel-header.left  { color: #fb7185; }
+    .diff-panel-header.right { color: var(--teal); }
+    .diff-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .diff-panel-header.left  .diff-dot { background: #f43f5e; }
+    .diff-panel-header.right .diff-dot { background: var(--teal); }
+    .diff-lines { padding: 6px 0; }
+    .diff-line { display: flex; align-items: stretch; min-height: 22px; }
+    .diff-line-num { flex-shrink: 0; width: 36px; text-align: right; padding: 0 8px 0 4px; font-size: 11px; color: var(--text-muted); user-select: none; opacity: 0.6; border-right: 1px solid var(--border-subtle); margin-right: 10px; display: flex; align-items: center; justify-content: flex-end; }
+    .diff-line-code { flex: 1; padding: 1px 12px 1px 0; white-space: pre; color: var(--text-code); display: flex; align-items: center; }
+    .diff-line.removed { background: rgba(244,63,94,0.08); }
+    .diff-line.removed .diff-line-num  { color: #fb7185; opacity: 0.8; }
+    .diff-line.removed .diff-line-code { color: #fda4af; }
+    .diff-line.added { background: rgba(16,185,129,0.07); }
+    .diff-line.added .diff-line-num  { color: var(--emerald); opacity: 0.8; }
+    .diff-line.added .diff-line-code { color: #6ee7b7; }
+    .diff-line.empty { background: rgba(0,0,0,0.15); opacity: 0.4; }
+    .impact-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+    @media (max-width: 600px) { .impact-row { grid-template-columns: 1fr; } }
+    .impact-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 18px 20px; transition: border-color var(--transition); }
+    .impact-card:hover { border-color: var(--border-accent); }
+    .impact-card-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+    .impact-card-body  { font-size: 13.5px; color: var(--text-secondary); line-height: 1.65; }
+
+    /* ═══════════════════════════════════════════════
+       CHART TAB
+    ═══════════════════════════════════════════════ */
+    .chart-wrapper {
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg); padding: 24px;
+      margin-bottom: 14px;
+    }
+    .chart-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    .chart-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .chart-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; }
+    .chart-legend-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-secondary); }
+    .chart-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .chart-canvas-wrapper { position: relative; height: 280px; }
+    .chart-no-data { display: none; flex-direction: column; align-items: center; justify-content: center; height: 200px; gap: 10px; }
+    .chart-no-data.visible { display: flex; }
+    .chart-no-data-icon { font-size: 28px; opacity: 0.3; }
+    .chart-no-data-text { font-size: 13px; color: var(--text-muted); }
+
+    .perf-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 14px; }
+    @media (max-width: 680px) { .perf-row { grid-template-columns: 1fr; } }
+    .perf-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px 18px; text-align: center; }
+    .perf-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; }
+    .perf-value { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 600; }
+    .perf-value.original  { color: #fbbf24; }
+    .perf-value.optimized { color: var(--teal); }
+    .perf-value.gain      { color: var(--emerald); }
+
+    /* ═══════════════════════════════════════════════
+       HISTORY DRAWER
+    ═══════════════════════════════════════════════ */
+    .history-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 50; backdrop-filter: blur(2px); animation: fade-in 0.2s ease; }
+    .history-overlay.open { display: block; }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+    .history-drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 95vw;
+      background: var(--bg-surface); border-left: 1px solid var(--border-subtle);
+      z-index: 60; transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+      display: flex; flex-direction: column; box-shadow: -8px 0 40px rgba(0,0,0,0.4);
+    }
+    .history-drawer.open { transform: translateX(0); }
+
+    .history-drawer-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 20px; border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-elevated); flex-shrink: 0;
+    }
+    .history-drawer-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .history-close-btn { background: transparent; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--text-muted); cursor: pointer; font-size: 14px; transition: background var(--transition), color var(--transition); }
+    .history-close-btn:hover { background: var(--bg-card); color: var(--text-primary); }
+
+    .history-list { flex: 1; overflow-y: auto; padding: 12px; }
+    .history-list::-webkit-scrollbar { width: 4px; }
+    .history-list::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 2px; }
+
+    .history-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; gap: 10px; text-align: center; }
+    .history-empty-icon { font-size: 32px; opacity: 0.25; }
+    .history-empty-text { font-size: 13px; color: var(--text-muted); }
+
+    .history-item {
+      background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md); padding: 14px; margin-bottom: 8px;
+      cursor: pointer; transition: border-color var(--transition), transform var(--transition), background var(--transition);
+    }
+    .history-item:hover { border-color: var(--border-accent); transform: translateX(-2px); background: var(--bg-card); }
+    .history-item-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+    .history-item-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .history-item-time { font-size: 10.5px; color: var(--text-muted); }
+    .history-item-complexity {
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11.5px;
+    }
+    .complexity-arrow { color: var(--text-muted); font-size: 10px; }
+    .complexity-orig { color: #fbbf24; }
+    .complexity-new  { color: var(--teal); }
+    .history-item-preview {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      color: var(--text-muted); white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; line-height: 1.5;
+    }
+    .history-loading { text-align: center; padding: 24px; color: var(--text-muted); font-size: 13px; }
+
+    /* History toggle button — fixed floating */
+    .history-toggle-btn {
+      position: fixed; bottom: 28px; right: 28px;
+      width: 50px; height: 50px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--indigo) 0%, var(--indigo-dim) 100%);
+      border: none; color: #fff; font-size: 20px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 40;
+      box-shadow: 0 4px 20px rgba(99,102,241,0.4);
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .history-toggle-btn:hover { transform: scale(1.08); box-shadow: 0 6px 28px rgba(99,102,241,0.55); }
+    .history-toggle-btn:active { transform: scale(0.96); }
+
+    /* ═══════════════════════════════════════════════
+       ANIMATIONS
+    ═══════════════════════════════════════════════ */
+    @keyframes slide-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-in { animation: slide-in 0.4s cubic-bezier(0.4,0,0.2,1) both; }
+    .animate-in:nth-child(1) { animation-delay: 0.00s; }
+    .animate-in:nth-child(2) { animation-delay: 0.07s; }
+    .animate-in:nth-child(3) { animation-delay: 0.14s; }
+    .animate-in:nth-child(4) { animation-delay: 0.21s; }
+
+    /* ═══════════════════════════════════════════════
+       FOOTER + SCROLLBAR
+    ═══════════════════════════════════════════════ */
+    .page-footer { text-align: center; margin-top: 72px; font-size: 12px; color: var(--text-muted); }
+    .page-footer a { color: var(--indigo); text-decoration: none; }
+    .page-footer a:hover { text-decoration: underline; }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--bg-elevated); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <div class="ambient ambient-1"></div>
+  <div class="ambient ambient-2"></div>
+
+  <!-- History drawer -->
+  <div class="history-overlay" id="historyOverlay" onclick="toggleHistory()"></div>
+  <aside class="history-drawer" id="historyDrawer">
+    <div class="history-drawer-header">
+      <div class="history-drawer-title">⏱ Analysis History</div>
+      <button class="history-close-btn" onclick="toggleHistory()">✕</button>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="history-loading">Loading history…</div>
+    </div>
+  </aside>
+
+  <!-- History toggle (floating button) -->
+  <button class="history-toggle-btn" id="historyToggleBtn" title="View history" onclick="toggleHistory()">⏱</button>
+
+  <div class="app-wrapper">
+
+    <!-- ── HEADER ── -->
+    <header class="header">
+      <div class="header-badge"><span class="dot"></span>Powered by Llama 3.3 · 70B via Groq</div>
+      <h1>Code <span>Complexity</span> Analyzer</h1>
+      <p>Paste any function in Java, Python, JavaScript, or C++. Get instant Big-O analysis, bottleneck detection, and an AI-optimized refactor.</p>
+    </header>
+
+    <!-- ── LANGUAGE SELECTOR ── -->
+    <div class="language-row">
+      <span class="language-label">Language</span>
+      <button class="lang-btn active" data-lang="java"       onclick="setLanguage('java')">       <span class="lang-icon">☕</span> Java       </button>
+      <button class="lang-btn"        data-lang="python"     onclick="setLanguage('python')">     <span class="lang-icon">🐍</span> Python     </button>
+      <button class="lang-btn"        data-lang="javascript" onclick="setLanguage('javascript')"> <span class="lang-icon">⚡</span> JavaScript </button>
+      <button class="lang-btn"        data-lang="cpp"        onclick="setLanguage('cpp')">        <span class="lang-icon">⚙</span> C++        </button>
+    </div>
+
+    <!-- ── INPUT PANEL ── -->
+    <div class="input-panel" id="inputPanel">
+      <div class="panel-topbar">
+        <div class="panel-dots"><span></span><span></span><span></span></div>
+        <span class="panel-label" id="panelLabel">Method.java</span>
+        <span class="char-counter" id="charCounter">0 / 4000</span>
+      </div>
+      <textarea id="codeEditor"></textarea>
+      <div class="panel-footer">
+        <span class="footer-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to analyze</span>
+        <button class="btn-analyze" id="analyzeBtn" disabled>
+          <span class="spinner"></span>
+          <span class="btn-icon">⚡</span>
+          <span class="btn-text">Analyze Code</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── ERROR BANNER ── -->
+    <div class="error-banner" id="errorBanner">
+      <span class="error-icon">⚠</span>
+      <div class="error-text">
+        <div class="error-title" id="errorTitle">Analysis failed</div>
+        <div id="errorMessage"></div>
+      </div>
+    </div>
+
+    <!-- ── SKELETON LOADER ── -->
+    <section class="skeleton-section" id="skeletonSection">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:24px;">
+        <div class="skeleton" style="flex:1;height:1px;"></div>
+        <span style="font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-muted);white-space:nowrap;">Analyzing…</span>
+        <div class="skeleton" style="flex:1;height:1px;"></div>
+      </div>
+      <div class="skeleton-row">
+        <div class="skeleton skeleton-card"></div>
+        <div class="skeleton skeleton-card"></div>
+      </div>
+      <div class="skeleton skeleton-bar-lg"></div>
+      <div class="skeleton skeleton-bar-sm" style="width:60%"></div>
+      <div class="skeleton skeleton-bar-sm" style="width:85%"></div>
+      <div class="skeleton skeleton-bar-lg" style="height:180px;"></div>
+    </section>
+
+    <!-- ── TAB NAV ── -->
+    <div class="tab-nav" id="tabNav">
+      <button class="tab-btn active" id="tabAnalysis" onclick="switchTab('analysis')"><span class="tab-icon">◧</span> Analysis</button>
+      <button class="tab-btn" id="tabCompare"  onclick="switchTab('compare')"> <span class="tab-icon">⇄</span> Compare</button>
+      <button class="tab-btn" id="tabChart"    onclick="switchTab('chart')">   <span class="tab-icon">📈</span> Chart</button>
+    </div>
+
+    <!-- ── RESULTS ── -->
+    <section class="results-section" id="resultsSection">
+
+      <!-- ANALYSIS TAB -->
+      <div class="tab-content active" id="tab-analysis">
+        <div class="results-header">
+          <div class="results-header-line"></div>
+          <span class="results-header-label">Analysis Results</span>
+          <div class="results-header-line"></div>
+        </div>
+
+        <div class="complexity-row">
+          <div class="complexity-card original animate-in">
+            <div class="cc-label">Original Code</div>
+            <div class="cc-metrics">
+              <div class="cc-metric"><span class="cc-metric-name">Time</span><span class="cc-metric-value" id="origTime">—</span></div>
+              <div class="cc-metric"><span class="cc-metric-name">Space</span><span class="cc-metric-value" id="origSpace">—</span></div>
+            </div>
+          </div>
+          <div class="complexity-card optimized animate-in">
+            <div class="cc-label">Optimized Code</div>
+            <div class="cc-metrics">
+              <div class="cc-metric"><span class="cc-metric-name">Time</span><span class="cc-metric-value" id="newTime">—</span></div>
+              <div class="cc-metric"><span class="cc-metric-name">Space</span><span class="cc-metric-value" id="newSpace">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-card animate-in">
+          <div class="card-heading">
+            <div class="card-icon icon-warning">⚠️</div>
+            <div><div class="card-title">Bottleneck Analysis</div><div class="card-subtitle">Why the original code is inefficient</div></div>
+          </div>
+          <div class="card-body" id="bottleneckText">—</div>
+        </div>
+
+        <div class="info-card animate-in" style="border-color:rgba(20,184,166,0.18);">
+          <div class="card-heading">
+            <div class="card-icon icon-optimized">✦</div>
+            <div><div class="card-title">Optimized Implementation</div><div class="card-subtitle">AI-refactored code</div></div>
+          </div>
+          <div class="code-block-wrapper">
+            <div class="code-block-topbar">
+              <span class="code-block-lang" id="codeBlockLang">java</span>
+              <button class="btn-copy" id="copyBtn" onclick="copyCode()"><span id="copyBtnIcon">⎘</span><span id="copyBtnText">Copy</span></button>
+            </div>
+            <pre class="code-block-pre" id="optimizedCode">—</pre>
+          </div>
+          <div class="card-divider"></div>
+          <div class="card-sub-heading"><div class="card-sub-icon">◈</div><span class="card-sub-title">Optimization Summary</span></div>
+          <div class="card-body" id="summaryText">—</div>
+        </div>
+      </div><!-- /tab-analysis -->
+
+      <!-- COMPARE TAB -->
+      <div class="tab-content" id="tab-compare">
+        <div class="results-header">
+          <div class="results-header-line"></div>
+          <span class="results-header-label">Side-by-Side Diff</span>
+          <div class="results-header-line"></div>
+        </div>
+        <div class="compare-stats">
+          <span class="stat-pill removed"   id="statRemoved">― 0 removed</span>
+          <span class="stat-pill added"     id="statAdded">+ 0 added</span>
+          <span class="stat-pill unchanged" id="statUnchanged">≡ 0 unchanged</span>
+        </div>
+        <div class="diff-container">
+          <div class="diff-panel"><div class="diff-panel-header left"><span class="diff-dot"></span> Original</div><div class="diff-lines" id="diffLeft"></div></div>
+          <div class="diff-panel"><div class="diff-panel-header right"><span class="diff-dot"></span> Optimized</div><div class="diff-lines" id="diffRight"></div></div>
+        </div>
+        <div class="impact-row">
+          <div class="impact-card"><div class="impact-card-label">⚠ What was the problem</div><div class="impact-card-body" id="compareBottleneck">—</div></div>
+          <div class="impact-card"><div class="impact-card-label">✦ Effect of the changes</div><div class="impact-card-body" id="compareSummary">—</div></div>
+        </div>
+      </div><!-- /tab-compare -->
+
+      <!-- CHART TAB -->
+      <div class="tab-content" id="tab-chart">
+        <div class="results-header">
+          <div class="results-header-line"></div>
+          <span class="results-header-label">Big-O Growth Chart</span>
+          <div class="results-header-line"></div>
+        </div>
+
+        <div class="chart-wrapper">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Complexity Growth Comparison</div>
+              <div class="chart-subtitle">Operations relative to input size n (normalized scale)</div>
+            </div>
+            <div class="chart-legend">
+              <div class="chart-legend-item"><div class="chart-legend-dot" style="background:#fbbf24;"></div> Original</div>
+              <div class="chart-legend-item"><div class="chart-legend-dot" style="background:var(--teal);"></div> Optimized</div>
+            </div>
+          </div>
+          <div class="chart-no-data" id="chartNoData">
+            <div class="chart-no-data-icon">📊</div>
+            <div class="chart-no-data-text">Complexity classes not recognized for chart.<br>Showing raw values instead.</div>
+          </div>
+          <div class="chart-canvas-wrapper" id="chartCanvasWrapper">
+            <canvas id="complexityChart"></canvas>
+          </div>
+        </div>
+
+        <div class="perf-row">
+          <div class="perf-card"><div class="perf-label">Original Complexity</div><div class="perf-value original" id="perfOrig">—</div></div>
+          <div class="perf-card"><div class="perf-label">Optimized Complexity</div><div class="perf-value optimized" id="perfNew">—</div></div>
+          <div class="perf-card"><div class="perf-label">Improvement at n=1000</div><div class="perf-value gain" id="perfGain">—</div></div>
+        </div>
+      </div><!-- /tab-chart -->
+
+    </section>
+
+    <footer class="page-footer">
+      Code Complexity Analyzer &mdash; local dev &nbsp;·&nbsp;
+      model: <a href="https://console.groq.com" target="_blank">Groq / Llama 3.3 70B</a> &nbsp;·&nbsp;
+      <a href="https://aws.amazon.com/free" target="_blank">AWS free tier</a>
+    </footer>
+  </div><!-- /app-wrapper -->
+
+  <script>
+  /* ══════════════════════════════════════════════════════════
+     CONFIGURATION
+  ══════════════════════════════════════════════════════════ */
+  // For production: set window.API_BASE_URL to your API Gateway URL before this script runs
+  // e.g.  <script>window.API_BASE_URL = 'https://xxx.execute-api.us-east-1.amazonaws.com';<\/script>
+  const API_BASE    = (window.API_BASE_URL || '').replace(/\/$/, '');
+  const API_ANALYZE = API_BASE + '/analyze';
+  const API_HISTORY = API_BASE + '/history';
+  const MAX_CHARS   = 4000;
+
+  /* ══════════════════════════════════════════════════════════
+     LANGUAGE CONFIG
+  ══════════════════════════════════════════════════════════ */
+  const LANGUAGES = {
+    java:       { cm: 'text/x-java',    label: 'Method.java',    placeholder: 'public int findMax(int[] arr) {\n    int max = arr[0];\n    for (int i = 1; i < arr.length; i++) {\n        for (int j = 0; j < i; j++) {\n            if (arr[i] > max) max = arr[i];\n        }\n    }\n    return max;\n}' },
+    python:     { cm: 'text/x-python',  label: 'function.py',    placeholder: 'def find_duplicates(lst):\n    duplicates = []\n    for i in range(len(lst)):\n        for j in range(i + 1, len(lst)):\n            if lst[i] == lst[j] and lst[i] not in duplicates:\n                duplicates.append(lst[i])\n    return duplicates' },
+    javascript: { cm: 'text/javascript',label: 'function.js',    placeholder: 'function twoSum(nums, target) {\n  for (let i = 0; i < nums.length; i++) {\n    for (let j = i + 1; j < nums.length; j++) {\n      if (nums[i] + nums[j] === target) return [i, j];\n    }\n  }\n  return [];\n}' },
+    cpp:        { cm: 'text/x-c++src',  label: 'function.cpp',   placeholder: 'bool hasDuplicate(vector<int>& nums) {\n    for (int i = 0; i < nums.size(); i++) {\n        for (int j = i + 1; j < nums.size(); j++) {\n            if (nums[i] == nums[j]) return true;\n        }\n    }\n    return false;\n}' },
+  };
+
+  /* ══════════════════════════════════════════════════════════
+     STATE
+  ══════════════════════════════════════════════════════════ */
+  let _lang     = 'java';
+  let _origCode = '';
+  let _lastData = null;
+  let _chart    = null;
+
+  const analyzeBtn   = document.getElementById('analyzeBtn');
+  const charCounter  = document.getElementById('charCounter');
+  const errorBanner  = document.getElementById('errorBanner');
+  const errorTitle   = document.getElementById('errorTitle');
+  const errorMessage = document.getElementById('errorMessage');
+  const skeletonSect = document.getElementById('skeletonSection');
+  const resultsSect  = document.getElementById('resultsSection');
+  const tabNav       = document.getElementById('tabNav');
+  const panelLabel   = document.getElementById('panelLabel');
+
+  /* ══════════════════════════════════════════════════════════
+     CODEMIRROR INIT
+  ══════════════════════════════════════════════════════════ */
+  const cm = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
+    mode:           LANGUAGES.java.cm,
+    lineNumbers:    true,
+    matchBrackets:  true,
+    autoCloseBrackets: true,
+    styleActiveLine: true,
+    indentUnit:     4,
+    tabSize:        4,
+    indentWithTabs: false,
+    lineWrapping:   false,
+    placeholder:    LANGUAGES.java.placeholder,
+    extraKeys: {
+      'Ctrl-Enter': () => { if (!analyzeBtn.disabled) analyze(); },
+      'Cmd-Enter':  () => { if (!analyzeBtn.disabled) analyze(); },
+      Tab: (cm) => { cm.replaceSelection('    '); },
+    },
+  });
+
+  cm.on('change', () => {
+    const len = cm.getValue().length;
+    charCounter.textContent = `${len.toLocaleString()} / ${MAX_CHARS.toLocaleString()}`;
+    charCounter.className   = 'char-counter' + (len > MAX_CHARS ? ' error' : len > MAX_CHARS * 0.85 ? ' warn' : '');
+    analyzeBtn.disabled     = len === 0 || len > MAX_CHARS;
+  });
+
+  /* ══════════════════════════════════════════════════════════
+     LANGUAGE SWITCHING
+  ══════════════════════════════════════════════════════════ */
+  function setLanguage(lang) {
+    _lang = lang;
+    const cfg = LANGUAGES[lang];
+    cm.setOption('mode', cfg.cm);
+    cm.setOption('placeholder', cfg.placeholder);
+    panelLabel.textContent = cfg.label;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+    document.getElementById('codeBlockLang').textContent = lang === 'cpp' ? 'c++' : lang;
+    cm.focus();
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     TAB SWITCHING
+  ══════════════════════════════════════════════════════════ */
+  function switchTab(name) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById('tab' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
+    document.getElementById('tab-' + name).classList.add('active');
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     UI HELPERS
+  ══════════════════════════════════════════════════════════ */
+  function setLoading(on) {
+    if (on) {
+      analyzeBtn.classList.add('loading');
+      analyzeBtn.disabled = true;
+      skeletonSect.classList.add('visible');
+      resultsSect.classList.remove('visible');
+      tabNav.classList.remove('visible');
+      errorBanner.classList.remove('visible');
+      switchTab('analysis');
+    } else {
+      analyzeBtn.classList.remove('loading');
+      analyzeBtn.disabled = cm.getValue().trim().length === 0;
+      skeletonSect.classList.remove('visible');
+    }
+  }
+
+  function showError(title, msg) { errorTitle.textContent = title; errorMessage.textContent = msg; errorBanner.classList.add('visible'); }
+  function hideError() { errorBanner.classList.remove('visible'); }
+
+  function setWithAnimation(el, text) {
+    el.style.animation = 'none';
+    el.offsetHeight;
+    el.style.animation = '';
+    el.textContent = text;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     DIFF ENGINE (LCS-based)
+  ══════════════════════════════════════════════════════════ */
+  function lcsTable(a, b) {
+    const m = a.length, n = b.length;
+    const dp = new Uint32Array((m + 1) * (n + 1));
+    for (let i = 1; i <= m; i++)
+      for (let j = 1; j <= n; j++)
+        dp[i*(n+1)+j] = a[i-1] === b[j-1] ? dp[(i-1)*(n+1)+(j-1)]+1 : Math.max(dp[(i-1)*(n+1)+j], dp[i*(n+1)+(j-1)]);
+    return dp;
+  }
+
+  function backtrack(dp, a, b) {
+    const n = b.length, ops = [];
+    let i = a.length, j = b.length;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && a[i-1] === b[j-1]) { ops.push({type:'equal', value:a[i-1]}); i--; j--; }
+      else if (j > 0 && (i === 0 || dp[i*(n+1)+j-1] >= dp[(i-1)*(n+1)+j])) { ops.push({type:'add', value:b[j-1]}); j--; }
+      else { ops.push({type:'remove', value:a[i-1]}); i--; }
+    }
+    return ops.reverse();
+  }
+
+  function alignDiff(ops) {
+    const left = [], right = [];
+    let i = 0;
+    while (i < ops.length) {
+      if (ops[i].type === 'equal') { left.push({line:ops[i].value, type:'equal'}); right.push({line:ops[i].value, type:'equal'}); i++; }
+      else {
+        const removes = [], adds = [];
+        while (i < ops.length && ops[i].type === 'remove') removes.push(ops[i++].value);
+        while (i < ops.length && ops[i].type === 'add')    adds.push(ops[i++].value);
+        const maxLen = Math.max(removes.length, adds.length);
+        for (let k = 0; k < maxLen; k++) {
+          left.push(k < removes.length  ? {line:removes[k], type:'removed'} : {line:'', type:'empty'});
+          right.push(k < adds.length    ? {line:adds[k],    type:'added'}   : {line:'', type:'empty'});
+        }
+      }
+    }
+    return {left, right};
+  }
+
+  function renderDiffPanel(container, rows) {
+    container.innerHTML = '';
+    let n = 0;
+    rows.forEach(row => {
+      const div = document.createElement('div');
+      div.className = 'diff-line ' + row.type;
+      const numEl = document.createElement('span');
+      numEl.className = 'diff-line-num';
+      if (row.type !== 'empty') numEl.textContent = ++n;
+      const codeEl = document.createElement('span');
+      codeEl.className = 'diff-line-code';
+      codeEl.textContent = row.line;
+      div.appendChild(numEl); div.appendChild(codeEl);
+      container.appendChild(div);
+    });
+  }
+
+  function buildCompareTab(origCode, optCode, bottleneck, summary) {
+    const oL = origCode.split('\n'), nL = optCode.split('\n');
+    const dp = lcsTable(oL, nL), ops = backtrack(dp, oL, nL);
+    const {left, right} = alignDiff(ops);
+    const removed   = ops.filter(o => o.type === 'remove').length;
+    const added     = ops.filter(o => o.type === 'add').length;
+    const unchanged = ops.filter(o => o.type === 'equal').length;
+    document.getElementById('statRemoved').textContent   = `― ${removed} removed`;
+    document.getElementById('statAdded').textContent     = `+ ${added} added`;
+    document.getElementById('statUnchanged').textContent = `≡ ${unchanged} unchanged`;
+    renderDiffPanel(document.getElementById('diffLeft'),  left);
+    renderDiffPanel(document.getElementById('diffRight'), right);
+    document.getElementById('compareBottleneck').textContent = bottleneck || '—';
+    document.getElementById('compareSummary').textContent    = summary    || '—';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     BIG-O CHART
+  ══════════════════════════════════════════════════════════ */
+  const BIG_O_FN = {
+    'O(1)':       n => 1,
+    'O(log n)':   n => Math.log2(Math.max(n,1)),
+    'O(√n)':      n => Math.sqrt(n),
+    'O(n)':       n => n,
+    'O(n log n)': n => n * Math.log2(Math.max(n,1)),
+    'O(n²)':      n => n*n,
+    'O(n³)':      n => n*n*n,
+    'O(2^n)':     n => Math.min(Math.pow(2,n), 1e12),
+  };
+
+  function parseBigO(str) {
+    if (!str) return null;
+    // Normalise: lowercase, strip spaces, then replace exponent notations
+    let s = str.toLowerCase().replace(/\s+/g, '');
+    // Replace ^2 → ² and ^3 → ³  BEFORE stripping the caret
+    // (old code only replaced ^ → ², leaving the digit behind: n^2 → n²2 = no match)
+    s = s.replace(/\*\*2/g, '²').replace(/\^2/g, '²')
+         .replace(/\*\*3/g, '³').replace(/\^3/g, '³')
+         .replace(/\*\*n/g, 'n_exp').replace(/\^n/g,  'n_exp');
+
+    if (/o\(1\)/.test(s))                                                    return 'O(1)';
+    if (/o\(log_?2?n\)/.test(s) || /o\(logn\)/.test(s))                     return 'O(log n)';
+    if (/o\(nlogn\)/.test(s) || /o\(n\*?logn\)/.test(s))                    return 'O(n log n)';
+    if (/o\(n[²2]\)/.test(s) || /o\(n\*n\)/.test(s) || /o\(n\^2\)/.test(str.toLowerCase())) return 'O(n²)';
+    if (/o\(n[³3]\)/.test(s) || /o\(n\*n\*n\)/.test(s))                     return 'O(n³)';
+    if (/o\(2n_exp\)/.test(s) || /o\(2\^n\)/.test(str.toLowerCase()) || /o\(2\*\*n\)/.test(str.toLowerCase())) return 'O(2^n)';
+    if (/o\([√sq]n\)/.test(s) || /o\(sqrtn\)/.test(s) || /o\(n\^0\.5\)/.test(s)) return 'O(√n)';
+    if (/o\(n\)/.test(s))                                                    return 'O(n)';
+    return null;
+  }
+
+  function buildChart(origStr, newStr) {
+    const origKey = parseBigO(origStr);
+    const newKey  = parseBigO(newStr);
+    const noData  = document.getElementById('chartNoData');
+    const wrapper = document.getElementById('chartCanvasWrapper');
+
+    if (!origKey || !newKey) { noData.classList.add('visible'); wrapper.style.display = 'none'; return; }
+    noData.classList.remove('visible'); wrapper.style.display = '';
+
+    // Generate n values (use smaller range for exponential to avoid overflow)
+    const maxN = (origKey === 'O(2^n)' || newKey === 'O(2^n)') ? 20 : 50;
+    const ns = Array.from({length: maxN}, (_, i) => i + 1);
+
+    const origVals = ns.map(n => BIG_O_FN[origKey](n));
+    const newVals  = ns.map(n => BIG_O_FN[newKey](n));
+
+    // Normalize both series to [0, 100] for readability
+    const maxVal = Math.max(...origVals, ...newVals);
+    const norm   = v => maxVal > 0 ? (v / maxVal) * 100 : 0;
+
+    if (_chart) { _chart.destroy(); _chart = null; }
+
+    const ctx = document.getElementById('complexityChart').getContext('2d');
+    _chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: ns,
+        datasets: [
+          {
+            label: `Original  ${origStr}`,
+            data: origVals.map(norm),
+            borderColor: '#fbbf24',
+            backgroundColor: 'rgba(251,191,36,0.06)',
+            borderWidth: 2.5,
+            borderDash: [6, 3],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.3,
+            fill: true,
+          },
+          {
+            label: `Optimized  ${newStr}`,
+            data: newVals.map(norm),
+            borderColor: '#14b8a6',
+            backgroundColor: 'rgba(20,184,166,0.06)',
+            borderWidth: 2.5,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            tension: 0.3,
+            fill: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(26,29,39,0.95)',
+            borderColor: 'rgba(255,255,255,0.08)',
+            borderWidth: 1,
+            titleColor: '#8b91a8',
+            bodyColor: '#e8eaf0',
+            padding: 10,
+            callbacks: {
+              title: ctx => `n = ${ctx[0].label}`,
+              label: ctx => `  ${ctx.dataset.label}: ${ctx.raw.toFixed(1)}%`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            title: { display: true, text: 'Input size (n)', color: '#555a72', font: { size: 11 } },
+            grid: { color: 'rgba(255,255,255,0.04)' },
+            ticks: { color: '#555a72', maxTicksLimit: 10 },
+          },
+          y: {
+            title: { display: true, text: 'Relative operations (normalized)', color: '#555a72', font: { size: 11 } },
+            grid: { color: 'rgba(255,255,255,0.04)' },
+            ticks: { color: '#555a72', callback: v => v.toFixed(0) + '%' },
+            min: 0, max: 105,
+          },
+        },
+      },
+    });
+
+    // Perf cards
+    document.getElementById('perfOrig').textContent  = origStr;
+    document.getElementById('perfNew').textContent   = newStr;
+
+    const gainN = 1000;
+    const oVal  = BIG_O_FN[origKey](gainN);
+    const nVal  = BIG_O_FN[newKey](gainN);
+    const ratio = oVal / Math.max(nVal, 1);
+    document.getElementById('perfGain').textContent = ratio >= 2
+      ? `${ratio >= 1e6 ? '1M+' : ratio.toLocaleString(undefined, {maximumFractionDigits: 0})}× faster`
+      : 'Similar';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     RENDER RESULTS
+  ══════════════════════════════════════════════════════════ */
+  function renderResults(data, origCode) {
+    _lastData = data;
+    resultsSect.classList.remove('visible');
+    void resultsSect.offsetWidth;
+
+    setWithAnimation(document.getElementById('origTime'),  data.original_time_complexity  || '—');
+    setWithAnimation(document.getElementById('origSpace'), data.original_space_complexity || '—');
+    setWithAnimation(document.getElementById('newTime'),   data.new_time_complexity       || '—');
+    setWithAnimation(document.getElementById('newSpace'),  data.new_space_complexity      || '—');
+
+    document.getElementById('bottleneckText').textContent = data.bottleneck_explanation || '—';
+    document.getElementById('summaryText').textContent    = data.optimization_summary   || '—';
+    document.getElementById('optimizedCode').textContent  = data.optimized_code         || '—';
+
+    const srcCode = origCode || _origCode;
+    buildCompareTab(srcCode, data.optimized_code || '', data.bottleneck_explanation || '', data.optimization_summary || '');
+    buildChart(data.original_time_complexity, data.new_time_complexity);
+
+    resultsSect.classList.add('visible');
+    tabNav.classList.add('visible');
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     COPY CODE
+  ══════════════════════════════════════════════════════════ */
+  function copyCode() {
+    const code = document.getElementById('optimizedCode').textContent;
+    if (!code || code === '—') return;
+    navigator.clipboard.writeText(code).then(() => {
+      const btn = document.getElementById('copyBtn');
+      document.getElementById('copyBtnIcon').textContent = '✓';
+      document.getElementById('copyBtnText').textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.classList.remove('copied'); document.getElementById('copyBtnIcon').textContent='⎘'; document.getElementById('copyBtnText').textContent='Copy'; }, 2000);
+    });
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     ANALYZE
+  ══════════════════════════════════════════════════════════ */
+  async function analyze() {
+    const code = cm.getValue().trim();
+    if (!code) return;
+    _origCode = code;
+    hideError();
+    setLoading(true);
+
+    try {
+      const res  = await fetch(API_ANALYZE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, language: _lang }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        const msg = data.error || `Server returned ${res.status}`;
+        showError(res.status === 400 ? 'Validation Error' : res.status >= 500 ? 'Server Error' : 'Analysis Failed', msg);
+        return;
+      }
+
+      renderResults(data, code);
+      // Refresh history list in background
+      loadHistory();
+
+    } catch (err) {
+      showError('Connection Error', 'Could not reach the server. Make sure server.py is running on port 5000.');
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  analyzeBtn.addEventListener('click', analyze);
+
+  /* ══════════════════════════════════════════════════════════
+     HISTORY PANEL
+  ══════════════════════════════════════════════════════════ */
+  let _historyOpen = false;
+
+  function toggleHistory() {
+    _historyOpen = !_historyOpen;
+    document.getElementById('historyDrawer').classList.toggle('open', _historyOpen);
+    document.getElementById('historyOverlay').classList.toggle('open', _historyOpen);
+    if (_historyOpen) loadHistory();
+  }
+
+  function timeAgo(isoStr) {
+    const diff = Date.now() - new Date(isoStr).getTime();
+    const mins  = Math.floor(diff / 60000);
+    const hours = Math.floor(diff / 3600000);
+    const days  = Math.floor(diff / 86400000);
+    if (mins  < 1)  return 'just now';
+    if (mins  < 60) return `${mins}m ago`;
+    if (hours < 24) return `${hours}h ago`;
+    return `${days}d ago`;
+  }
+
+  async function loadHistory() {
+    const list = document.getElementById('historyList');
+    try {
+      const res  = await fetch(API_HISTORY);
+      const data = await res.json();
+      const items = data.analyses || [];
+
+      if (!items.length) {
+        list.innerHTML = '<div class="history-empty"><div class="history-empty-icon">📋</div><div class="history-empty-text">No analyses yet.<br>Run your first one!</div></div>';
+        return;
+      }
+
+      list.innerHTML = items.map(item => `
+        <div class="history-item" onclick="loadHistoryItem('${item.analysis_id}')">
+          <div class="history-item-top">
+            <div class="history-item-meta">
+              <span class="lang-badge ${item.language}">${item.language === 'cpp' ? 'C++' : item.language === 'javascript' ? 'JS' : item.language.charAt(0).toUpperCase() + item.language.slice(1)}</span>
+              <span class="history-item-time">${timeAgo(item.created_at)}</span>
+            </div>
+            <div class="history-item-complexity">
+              <span class="complexity-orig">${item.original_time_complexity || '?'}</span>
+              <span class="complexity-arrow">→</span>
+              <span class="complexity-new">${item.new_time_complexity || '?'}</span>
+            </div>
+          </div>
+          <div class="history-item-preview">${escHtml(item.code_preview || '')}…</div>
+        </div>
+      `).join('');
+    } catch (e) {
+      list.innerHTML = '<div class="history-empty"><div class="history-empty-icon">⚠</div><div class="history-empty-text">Could not load history.</div></div>';
+    }
+  }
+
+  async function loadHistoryItem(id) {
+    try {
+      const res  = await fetch(`${API_HISTORY}/${id}`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      // Restore state
+      const origCode = data.input_code || '';
+      const lang     = data.language   || 'java';
+
+      setLanguage(lang);
+      cm.setValue(origCode);
+      _origCode = origCode;
+
+      renderResults(data.result, origCode);
+      toggleHistory(); // close drawer
+    } catch (e) {
+      console.error('Failed to load history item', e);
+    }
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     BOOT
+  ══════════════════════════════════════════════════════════ */
+  // Pre-load history silently on page load
+  loadHistory();
+  </script>
+</body>
+</html>

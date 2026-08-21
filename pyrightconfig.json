@@ -1,0 +1,6 @@
+﻿{
+  "include": ["."],
+  "extraPaths": ["lambda"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}
