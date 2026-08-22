@@ -8,6 +8,7 @@ history.db
 
 # ── Build artefacts ───────────────────────────────────────────────────────────
 lambda_deployment.zip
+lambda/package/
 .aws-sam/
 __pycache__/
 *.py[cod]
