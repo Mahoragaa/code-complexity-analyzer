@@ -4,10 +4,10 @@
 samconfig.toml
 
 # ── Local database ────────────────────────────────────────────────────────────
-history.db
+*.db
 
 # ── Build artefacts ───────────────────────────────────────────────────────────
-lambda_deployment.zip
+*.zip
 lambda/package/
 .aws-sam/
 __pycache__/

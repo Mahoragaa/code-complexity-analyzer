@@ -8,8 +8,6 @@ Usage (run from the project root):
     python run_local.py
     python run_local.py --code "public int sum(int a, int b) { return a + b; }"
     python run_local.py --code "def find_dups(lst): ..." --language python
-
-Run from:  C:\\Users\\arora\\Desktop\\ai\\complexity-analyzer\\
 """
 
 import json
